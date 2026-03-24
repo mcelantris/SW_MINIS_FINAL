@@ -1,0 +1,262 @@
+
+
+# 📄 PRD — Star Wars Miniatures Manager
+
+## 1. 🧠 VISIÓN
+
+Aplicación web para gestionar una base de datos de miniaturas con estadísticas, crear equipos (drafts) y añadir contenido personalizado, orientada a uso privado.
+
+* Usuarios: ~5
+* Uso: consulta + creación de equipos
+* Diferencial: personalización + control total de datos
+
+---
+
+## 2. 🎯 MVP DEFINITIVO
+
+✔️ Visualizar miniaturas (lista + detalle)
+✔️ Búsqueda y filtros
+✔️ Crear drafts (equipos)
+✔️ Validación por puntos
+✔️ Versionado de drafts
+✔️ Login básico
+✔️ CRUD de miniaturas custom
+
+❌ Sin salas compartidas
+❌ Sin features sociales
+
+---
+
+## 3. 🧱 MODELO DE DATOS (FINAL)
+
+Te lo dejo ya listo para implementar.
+
+### 🧍 Miniature
+
+```sql
+id (PK)
+name
+faction
+set (tirada)
+cost
+attack
+defense
+hp
+abilities (JSON)
+is_custom (bool)
+image_url (string) -- URL to Supabase Storage
+created_by (FK User) -- Solo ADMIN
+created_at
+updated_at
+```
+
+---
+
+### 👤 User
+
+```sql
+id (PK)
+username
+password_hash
+role (enum: ADMIN, USER) -- ADMIN crea usuarios y minis custom
+created_at
+```
+
+---
+
+### 🧩 Draft
+
+```sql
+id (PK)
+name
+user_id (FK)
+point_limit
+created_at
+updated_at
+```
+
+---
+
+### 🔗 DraftMiniature
+
+```sql
+id (PK)
+draft_id (FK)
+miniature_id (FK)
+quantity
+```
+
+---
+
+### 🕓 DraftVersion (CLAVE, esto te da nivel)
+
+```sql
+id (PK)
+draft_id (FK)
+snapshot (JSON) -- estado completo del draft
+created_at
+```
+
+💬 Esto es elegante: guardas snapshots completos → no te complicas con diffs.
+
+---
+
+## 4. ⚙️ LÓGICA DE NEGOCIO
+
+### 🧮 Sistema de puntos
+
+* Suma automática: `total = Σ(cost * quantity)`
+* Validación:
+
+  * ✔️ válido → ≤ límite
+  * ❌ inválido → > límite
+
+👉 Esto se evalúa en frontend Y backend (no confíes solo en cliente)
+
+---
+
+### 🔁 Versionado
+
+* Cada vez que el usuario:
+
+  * añade miniatura
+  * elimina
+  * cambia cantidad
+
+👉 Se guarda snapshot automático
+
+(Opción futura: botón “guardar versión” manual)
+
+---
+
+### 🧍 Miniaturas custom
+
+* Creadas EXCLUSIVAMENTE por el ADMIN ✔️
+* Editables (ADMIN) ✔️
+* Borrables (ADMIN) ✔️
+* Visibles globalmente para todos los usuarios ✔️
+* Límite de peso en imagen (< 1MB) ✔️
+* Campo:
+  * `created_by` (para auditoría interna)
+  * `image_url` (para mostrar la foto subida a Supabase)
+
+---
+
+## 5. 🔍 BÚSQUEDA Y FILTROS
+
+Mínimo:
+
+* nombre (texto)
+* facción
+* set/tirada
+* coste (rango)
+
+👉 Simplificado: La búsqueda es solo por estos campos indexados. No se busca dentro del JSON de habilidades por rendimiento y simplicidad.
+
+---
+
+## 6. 📴 OFFLINE
+
+✔️ Solo lectura
+
+Implementación:
+
+* Cache con:
+
+  * Service Worker (PWA)
+  * o React Query persistente + IndexedDB
+
+👉 Estrategia:
+
+* Primera carga → descarga datos
+* Luego funciona sin conexión
+
+---
+
+## 7. 🖥️ ARQUITECTURA
+
+Aquí viene lo fino.
+
+### Frontend
+
+* Next.js (App Router)
+* TanStack Query
+* Zustand (estado ligero)
+* IndexedDB (offline)
+
+---
+
+### Backend (dentro de Next.js)
+
+* Next.js Server Actions (mutaciones directas, sin API REST para crud interno)
+* JWT para la sesión
+* Supabase Storage (imágenes custom)
+
+---
+
+### Base de datos
+
+* PostgreSQL alojada en Supabase
+
+---
+
+### ORM
+
+* Prisma ORM
+
+---
+
+## 8. 🔐 AUTENTICACIÓN
+
+Para tu caso:
+
+✔️ Username + password
+✔️ Hash con bcrypt
+✔️ Roles de Usuario (Superadmin / User)
+✔️ Sesión con JWT usando Auth.js
+❌ Nada más complejo (ni OAuth ni tonterías)
+
+---
+
+## 9. 📥 IMPORTACIÓN DE DATOS
+
+Como tienes el Excel:
+
+### Pipeline:
+
+1. Limpias CSV
+2. Script Node.js
+3. Inserción a DB
+
+Si quieres, te lo hago yo luego 😉
+
+---
+
+## 10. 📡 SERVER ACTIONS & ENDPOINTS
+
+Dado el uso de Next.js App Router, se prefieren **Server Actions** para las mutaciones internas. Se mantiene API si es necesario para clientes externos (no en MVP).
+
+### Server Actions (Mutaciones)
+* `createDraftAction(data)`
+* `updateDraftAction(id, data)`
+* `deleteDraftAction(id)`
+* `saveDraftVersionAction(draftId, snapshot)`
+* `createCustomMiniatureAction(data, imageFile)` (Solo Admin)
+* `updateCustomMiniatureAction(id, data)` (Solo Admin)
+* `createUserAction(data)` (Solo Admin)
+
+### Endpoints (Solo necesarios para fetch en cliente si no se usa SC)
+* GET `/api/miniatures` (Catálogo general)
+* GET `/api/drafts` (Listado de usuario logueado)
+
+---
+
+## 11. ⚠️ DECISIONES INTELIGENTES QUE HAS TOMADO
+
+Te las marco porque esto no es casualidad:
+
+* ✔️ DB propia → escalable
+* ✔️ Offline solo lectura → no te complicas la vida
+* ✔️ Versionado → feature diferencial real
+* ✔️ Custom global → crea comunidad aunque no quieras 😏
+
